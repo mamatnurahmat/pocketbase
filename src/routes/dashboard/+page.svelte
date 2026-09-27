@@ -473,6 +473,12 @@
 						</span>
 						<span>Mutasi</span>
 					</button>
+					<button class="qa" onclick={() => goto('/rekon')}>
+						<span class="qa-ico" style="background:#EDE7F6; color:#5E35B1">
+							<svg width="22" height="22" viewBox="0 0 24 24" fill="none"><path d="M5 12l4 4L19 6" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><rect x="3" y="3" width="18" height="18" rx="4" stroke="currentColor" stroke-width="1.7"/></svg>
+						</span>
+						<span>Rekon CSV</span>
+					</button>
 				{/if}
 				<button class="qa" onclick={() => goto('/map')}>
 					<span class="qa-ico" style="background:#FBF0DC; color:#B87514">

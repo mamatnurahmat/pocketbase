@@ -26,6 +26,9 @@
 		if (!$authValid) {
 			goto('/login', { replaceState: true });
 		}
+		if ($isPengurus === false && (path === '/mutasi' || path.startsWith('/mutasi/') || path === '/rekon' || path.startsWith('/rekon/'))) {
+			goto('/dashboard', { replaceState: true });
+		}
 	});
 
 	const allItems = [
@@ -35,14 +38,16 @@
 		{ label: 'Siteplan', href: '/map', icon: 'map', role: 'all' },
 		{ label: 'Lap. Warga', href: '/laporan-warga', icon: 'note', role: 'nonScurity' },
 		{ label: 'Warga', href: '/warga', icon: 'people', role: 'all' },
-		{ label: 'Mutasi', href: '/mutasi', icon: 'list', role: 'all' },
+		{ label: 'Mutasi', href: '/mutasi', icon: 'list', role: 'pengurus' },
+		{ label: 'Rekon CSV', href: '/rekon', icon: 'check', role: 'pengurus' },
 		{ label: 'Pembayaran', href: '/payout', icon: 'plus-circle', role: 'pengurus' },
 		{ label: 'Notifikasi', href: '/notifikasi', icon: 'bell', role: 'all' },
 		{ label: 'Profil', href: '/profil', icon: 'user', role: 'all' }
 	];
 
-	// Halaman Upload Bukti (/iuran), Lampiran (/lampiran), Rekon (/rekon), dan
+	// Halaman Upload Bukti (/iuran), Lampiran (/lampiran), dan
 	// Laporan Scurity (/laporan-scurity) sengaja dihilangkan dari navigasi.
+	// Mutasi dan Rekon CSV tampil hanya untuk pengurus.
 	// Route-nya tetap ada supaya URL direct tidak 404, tapi tidak ada link ke sana.
 
 	const scurityAllowed = new Set(['/dashboard', '/lapor', '/warga', '/profil', '/map']);
