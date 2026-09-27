@@ -60,7 +60,7 @@
 
 			tagihan = await listTagihan(w.id, !!w.pengurus && $modePengurus);
 		} catch (e) {
-			error = e instanceof Error ? e.message : 'Gagal memuat tagihan.';
+			error = e instanceof Error ? e.message : 'Gagal memuat iuran.';
 		} finally {
 			loading = false;
 		}
@@ -151,7 +151,7 @@
 			tagihan = tagihan.map((t) =>
 				t.id === confirmApproveId ? { ...t, status_pembayaran: 'Lunas' } : t
 			);
-			toast('Tagihan disetujui', 'ok');
+			toast('Iuran disetujui', 'ok');
 			confirmApproveId = null;
 		} catch (e) {
 			toast(e instanceof Error ? e.message : 'Gagal menyetujui.', 'err');
@@ -283,7 +283,7 @@
 		doc.setFont('helvetica', 'bold');
 		doc.text('WARGA P2S — RW 04', margin, 18);
 
-		const title = 'Laporan Tagihan' + ($modePengurus ? ' (Semua Warga)' : '');
+		const title = 'Laporan Iuran' + ($modePengurus ? ' (Semua Warga)' : '');
 		doc.setTextColor(15, 26, 20);
 		doc.setFontSize(18);
 		doc.setFont('helvetica', 'bold');
@@ -375,7 +375,7 @@
 		doc.setFont('helvetica', 'bold');
 		doc.setTextColor(15, 26, 20);
 		doc.text(
-			`Total: ${fmtRupiah(totalFiltered)} | ${filtered.length} tagihan`,
+			`Total: ${fmtRupiah(totalFiltered)} | ${filtered.length} iuran`,
 			margin,
 			finalY + 18
 		);
@@ -385,8 +385,8 @@
 </script>
 
 <AppBar
-	title="Tagihan"
-	subtitle={loading ? 'Memuat…' : `${activeCount} tagihan aktif`}
+	title="Iuran"
+	subtitle={loading ? 'Memuat…' : `${activeCount} iuran aktif`}
 	back="/dashboard"
 />
 
@@ -397,7 +397,7 @@
 			Total {$modePengurus ? 'semua warga ' : ''}belum dibayar
 		</span>
 		<span class="amount">{fmtRupiah(totalUnpaid)}</span>
-		<span class="hint">{activeCount} tagihan aktif</span>
+		<span class="hint">{activeCount} iuran aktif</span>
 		{#if $isPengurus}
 			<label class="mode">
 				<input
@@ -458,7 +458,7 @@
 
 	<!-- Header list -->
 	<div class="list-head">
-		<span class="section-title" style="margin: 0">Daftar tagihan</span>
+		<span class="section-title" style="margin: 0">Daftar iuran</span>
 		<div class="head-actions">
 			{#if filtered.length > 0}
 				<button class="dark" onclick={exportPdf}>PDF</button>
@@ -476,7 +476,7 @@
 	{:else if filtered.length === 0}
 		<States
 			kind="empty"
-			title="Tidak ada tagihan"
+			title="Tidak ada iuran"
 			text="Coba ubah filter atau status."
 		/>
 	{:else}
@@ -570,7 +570,7 @@
 	maxWidth={340}
 	onClose={() => (confirmApproveId = null)}
 >
-	<p class="modal-text">Tandai tagihan ini menjadi <b>Lunas</b>?</p>
+	<p class="modal-text">Tandai iuran ini menjadi <b>Lunas</b>?</p>
 	<div class="modal-actions">
 		<button
 			class="btn btn-outline"
@@ -617,7 +617,7 @@
 				<span class="ket">— {iu.keterangan}</span>
 			{/if}
 		</div>
-		<p class="f-hint">Iuran dikunci sesuai tagihan ini (1-to-1)</p>
+		<p class="f-hint">Iuran dikunci sesuai data ini (1-to-1)</p>
 
 		<label class="f-label" style="margin-top: 14px;" for="file-input">File Bukti (Gambar / PDF)</label>
 		<input

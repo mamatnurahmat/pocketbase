@@ -51,7 +51,7 @@
 	const slides = [
 		{ type: 'qr' as const, label: 'QR Warga' },
 		{ type: 'kas' as const, label: 'Saldo Kas' },
-		{ type: 'tagihan' as const, label: 'Tagihan' }
+		{ type: 'tagihan' as const, label: 'Iuran' }
 	];
 
 	// ── Fetch ──
@@ -340,7 +340,7 @@
 				class="track-wrap"
 				role="region"
 				aria-roledescription="carousel"
-				aria-label="Ringkasan saldo dan tagihan"
+				aria-label="Ringkasan saldo dan iuran"
 				ontouchstart={onTouchStart}
 				ontouchend={onTouchEnd}
 			>
@@ -381,15 +381,15 @@
 								{:else if s.type === 'tagihan'}
 									<div class="row">
 										<span class="lbl">
-											Total tagihan {isPengurusMode ? 'semua warga ' : ''}belum dibayar
+											Total iuran {isPengurusMode ? 'semua warga ' : ''}belum dibayar
 										</span>
 										{#if unpaid.length > 0}
-											<span class="chip warn">{unpaid.length} tagihan</span>
+											<span class="chip warn">{unpaid.length} iuran</span>
 										{/if}
 									</div>
 									<div class="amount">{fmtRupiah(totalUnpaid)}</div>
 									<button class="btn btn-primary sm" onclick={() => goto('/tagihan')}>
-										Lihat tagihan
+										Lihat iuran
 									</button>
 								{:else if s.type === 'kas'}
 									<div class="row">
@@ -518,7 +518,7 @@
 	<!-- ═══════ Recent tagihan ═══════ -->
 	{#if !$isScurity && unpaid.length > 0}
 		<div class="row-head">
-			<h3 class="section-title" style="margin: 0">Tagihan aktif</h3>
+			<h3 class="section-title" style="margin: 0">Iuran aktif</h3>
 			<button class="link" onclick={() => goto('/tagihan')}>Lihat semua</button>
 		</div>
 		<div class="list">
@@ -1170,7 +1170,7 @@
 		font-weight: 600;
 	}
 
-	/* ── Tagihan aktif ── */
+	/* ── Iuran aktif ── */
 	.row-head {
 		display: flex;
 		align-items: center;

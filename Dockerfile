@@ -17,7 +17,7 @@ ARG BRANCH=production
 ARG PUBLIC_PB_URL
 ARG PUBLIC_API_URL
 
-RUN corepack enable
+RUN npm install -g pnpm@9.15.9
 WORKDIR /app
 
 COPY package.json pnpm-lock.yaml* ./

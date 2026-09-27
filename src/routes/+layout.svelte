@@ -33,17 +33,34 @@
 
 	const allItems = [
 		{ label: 'Beranda', href: '/dashboard', icon: 'home' },
-		{ label: 'Tagihan', href: '/tagihan', icon: 'bill', role: 'all' },
+		{ label: 'Iuran', href: '/tagihan', icon: 'bill', role: 'all' },
 		{ label: 'Lapor', href: '/lapor', icon: 'chat', role: 'all' },
 		{ label: 'Siteplan', href: '/map', icon: 'map', role: 'all' },
 		{ label: 'Lap. Warga', href: '/laporan-warga', icon: 'note', role: 'nonScurity' },
 		{ label: 'Warga', href: '/warga', icon: 'people', role: 'all' },
 		{ label: 'Mutasi', href: '/mutasi', icon: 'list', role: 'pengurus' },
-		{ label: 'Rekon CSV', href: '/rekon', icon: 'check', role: 'pengurus' },
+		{ label: 'Rekonsiliasi', href: '/rekon', icon: 'reconcile', role: 'pengurus' },
 		{ label: 'Pembayaran', href: '/payout', icon: 'plus-circle', role: 'pengurus' },
 		{ label: 'Notifikasi', href: '/notifikasi', icon: 'bell', role: 'all' },
 		{ label: 'Profil', href: '/profil', icon: 'user', role: 'all' }
 	];
+
+	function iconSvg(name: string): string {
+		const paths: Record<string, string> = {
+			home: '<path d="M3 10.8 12 3l9 7.8"/><path d="M5.5 9.5V21h13V9.5M9.5 21v-6h5v6"/>',
+			bill: '<path d="M5 3h14v18l-3.5-2-3.5 2-3.5-2L5 21V3Z"/><path d="M8 8h8M8 12h8M8 16h4"/>',
+			chat: '<path d="M4 5.5A2.5 2.5 0 0 1 6.5 3h11A2.5 2.5 0 0 1 20 5.5v7a2.5 2.5 0 0 1-2.5 2.5H11l-4.5 4v-4h0A2.5 2.5 0 0 1 4 12.5v-7Z"/><path d="M8 8h8M8 11h5"/>',
+			map: '<path d="m9 18-6 3V6l6-3 6 3 6-3v15l-6 3-6-3Z"/><path d="M9 3v15M15 6v15"/>',
+			note: '<path d="M5 3h14v18H5z"/><path d="M8 7h8M8 11h8M8 15h5"/>',
+			people: '<circle cx="9" cy="8" r="3"/><circle cx="17" cy="9" r="2.5"/><path d="M3.5 20a5.5 5.5 0 0 1 11 0M15 15.5a4.5 4.5 0 0 1 5.5 4.5"/>',
+			list: '<path d="M5 5h14M5 12h14M5 19h14"/><circle cx="3" cy="5" r=".7"/><circle cx="3" cy="12" r=".7"/><circle cx="3" cy="19" r=".7"/>',
+			reconcile: '<path d="M4 7h12M4 7l3-3M4 7l3 3M20 17H8m12 0-3-3m3 3-3 3"/><path d="M7 13h4M13 11h4"/>',
+			'plus-circle': '<circle cx="12" cy="12" r="9"/><path d="M12 8v8M8 12h8"/>',
+			bell: '<path d="M18 9a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9ZM10 21h4"/>',
+			user: '<circle cx="12" cy="8" r="3.5"/><path d="M4 21a8 8 0 0 1 16 0"/>'
+		};
+		return `<svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${paths[name] ?? paths.home}</svg>`;
+	}
 
 	// Halaman Upload Bukti (/iuran), Lampiran (/lampiran), dan
 	// Laporan Scurity (/laporan-scurity) sengaja dihilangkan dari navigasi.
@@ -102,10 +119,11 @@
 				{#each items as it (it.href)}
 					<a
 						href={it.href}
+						title={it.label}
 						class="side-item"
 						class:active={isActive(it.href)}
 					>
-						<span class="dot" aria-hidden="true"></span>
+						{@html iconSvg(it.icon)}
 						<span>{it.label}</span>
 					</a>
 				{/each}
@@ -127,6 +145,7 @@
 						class="nav-item"
 						class:active={isActive(it.href)}
 					>
+						{@html iconSvg(it.icon)}
 						<span class="nav-label">{it.label}</span>
 					</a>
 				{/each}
@@ -216,13 +235,9 @@
 		color: var(--c-primary-dark);
 	}
 
-	.side-item .dot {
-		width: 6px;
-		height: 6px;
-		border-radius: 50%;
-		background: currentColor;
-		opacity: 0.5;
-	}
+	:global(.nav-icon) { width: 20px; height: 20px; flex: 0 0 20px; }
+	:global(.side-item .nav-icon) { opacity: 0.78; }
+	:global(.side-item.active .nav-icon) { opacity: 1; }
 
 	.logout {
 		margin-top: auto;
@@ -268,7 +283,7 @@
 		display: flex;
 		flex-direction: column;
 		align-items: center;
-		gap: 4px;
+		gap: 3px;
 		padding: 6px 0;
 		color: var(--c-text-subtle);
 	}
