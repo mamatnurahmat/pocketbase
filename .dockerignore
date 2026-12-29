@@ -1,9 +1,12 @@
-.git
-.gitignore
-.pi
-.claude
-.DS_Store
 node_modules
 .svelte-kit
 build
+.git
 .env
+.env.*
+pb_data
+qris-backups
+api/__pycache__
+*.tar.gz
+*.log
+.DS_Store

@@ -1,32 +1,98 @@
-# ============================================================
-# compose.yaml — compose file untuk LOCAL
-# p2s-app — build / release image production
-# ------------------------------------------------------------
-# Dipakai oleh Makefile:
-#   make build    → docker compose -f compose.yaml build
-#   make release  → docker compose -f compose.yaml push
+# =============================================================================
+# compose.yaml — Unified Stack (PocketBase + Frontend + Flask API + Dev Mode)
+# -----------------------------------------------------------------------------
+# Dapat dijalankan di LOKAL maupun di VM p2s (cukup sesuaikan `.env`):
 #
-# Variable (di-export oleh Makefile):
-#   ORG_REGISTRY → registry Docker Hub (default: newrahmat)
-#   IMAGE_NAME   → nama image (default: p2s-app)
-#   IMAGE_TAG    → tag image (default: latest)
-#   BUILD_ENV    → environment (production | staging | development)
-#   PORT         → port host yang di-map ke nginx (container :80)
-# ============================================================
+#   1) Mode Produksi (PocketBase + baked Frontend + Flask API):
+#        docker compose up -d --build
+#
+#   2) Mode Development (PocketBase + Flask API + Vite Hot-Reload :5173):
+#        docker compose --profile dev up --build
+#
+#   3) Stop semua service:
+#        docker compose --profile dev down
+# =============================================================================
+
+name: p2s
+
+x-logging: &default-logging
+  driver: json-file
+  options:
+    max-size: "10m"
+    max-file: "3"
 
 services:
-  app:
+  # ── 1. PocketBase + Frontend Production (/pb_public) ───────────────────────
+  pocketbase:
+    image: ${PB_IMAGE:-newrahmat/p2s:production}
     platform: ${PLATFORM:-linux/amd64}
     build:
       context: .
-      dockerfile: Dockerfile
+      dockerfile: Dockerfile.pocketbase
       args:
-        BRANCH: ${BUILD_ENV:-production}
-        PUBLIC_PB_URL: ${PUBLIC_PB_URL:-}
-        PUBLIC_API_URL: ${PUBLIC_API_URL:-}
-
-    image: ${ORG_REGISTRY:-newrahmat}/${IMAGE_NAME:-p2s-app}:${IMAGE_TAG:-latest}
-    container_name: ${IMAGE_NAME:-p2s-app}-${BUILD_ENV:-production}
+        PUBLIC_PB_URL: ${PUBLIC_PB_URL:-https://prestige2.sawangan.web.id}
+        PUBLIC_API_URL: ${PUBLIC_API_URL:-https://api.sawangan.web.id}
+    container_name: pocketbase
     restart: unless-stopped
+    command:
+      - --encryptionEnv=PB_ENCRYPTION_KEY
+      - --migrationsDir=/pb_migrations
+      - --hooksDir=/pb_hooks
+    environment:
+      PB_ENCRYPTION_KEY: ${PB_ENCRYPTION_KEY:-}
     ports:
-      - "${PORT:-8080}:80"
+      - "${PB_BIND:-127.0.0.1}:${PB_PORT:-8090}:8090"
+    volumes:
+      - ${PB_DATA_DIR:-./pb_data}:/pb_data
+      - ./pb_migrations:/pb_migrations
+      - ./pb_hooks:/pb_hooks
+    healthcheck:
+      test: wget --no-verbose --tries=1 --spider http://localhost:8090/api/health || exit 1
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    logging: *default-logging
+
+  # ── 2. Flask API (approve tagihan, upload bukti, mutasi, support ?dev=1) ───
+  pocketbase-api:
+    image: ${API_IMAGE:-pocketbase-api:latest}
+    build:
+      context: ./api
+      dockerfile: Dockerfile
+    container_name: pocketbase-api
+    restart: unless-stopped
+    depends_on:
+      pocketbase:
+        condition: service_healthy
+    environment:
+      PB_URL: http://pocketbase:8090
+      DEV_MODE: ${API_DEV_MODE:-false}
+    ports:
+      - "${API_BIND:-127.0.0.1}:${API_PORT:-8888}:8888"
+    logging: *default-logging
+
+  # ── 3. Frontend Dev Server (Vite Hot-Reload) — aktif via `--profile dev` ───
+  app-dev:
+    profiles: ["dev"]
+    build:
+      context: .
+      dockerfile: Dockerfile.dev
+    container_name: p2s-app-dev
+    depends_on:
+      pocketbase:
+        condition: service_healthy
+      pocketbase-api:
+        condition: service_started
+    environment:
+      PUBLIC_PB_URL: ${DEV_PB_URL:-http://localhost:8090}
+      PUBLIC_API_URL: ${DEV_API_URL:-http://localhost:8888}
+      CHOKIDAR_USEPOLLING: "true"
+    ports:
+      - "${DEV_BIND:-0.0.0.0}:${DEV_PORT:-5173}:5173"
+    volumes:
+      - ./src:/app/src
+      - ./static:/app/static
+      - ./vite.config.ts:/app/vite.config.ts
+      - ./svelte.config.js:/app/svelte.config.js
+      - ./tsconfig.json:/app/tsconfig.json
+    logging: *default-logging
