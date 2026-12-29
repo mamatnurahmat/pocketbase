@@ -17,7 +17,7 @@ export async function getMyWarga(userId: string): Promise<Warga> {
 }
 
 /** Ambil (atau buat) QR aktif milik warga login. */
-export async function getMyQr(wargaId: string): Promise<QrCode> {
+export async function getMyQr(wargaId: string): Promise<QrCode | null> {
 	return getOrCreateQrForWarga(wargaId);
 }
 

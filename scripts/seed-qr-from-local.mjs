@@ -6,13 +6,20 @@
  * Untuk setiap file: cari warga dengan no_rumah=<basename>, lalu update record
  * qr_codes (image field) — nama tersimpan di server diawali `<no_rumah>_`.
  *
- * Usage:
+ * Usage (superuser):
  *   PB_URL=https://prestige2.sawangan.web.id \
  *   PB_ADMIN_EMAIL=admin@example.com \
  *   PB_ADMIN_PASSWORD=xxx \
  *   QR_DIR=~/Downloads/QRIS \
+ *   [ONLY=C09] \             # opsional: batasi ke no_rumah tertentu (pisah koma)
+ *   [BACKUP_DIR=/tmp/qr-bak] \# opsional: simpan gambar lama sebelum menimpa
  *   [DEV=1] \
  *   node scripts/seed-qr-from-local.mjs
+ *
+ * Usage (user pengurus, mis. c09@warga.local):
+ *   PB_USER_EMAIL=c09@warga.local \
+ *   PB_USER_PASSWORD=xxx \
+ *   QR_DIR=... ONLY=C09 node scripts/seed-qr-from-local.mjs
  */
 
 import PocketBase from 'pocketbase';
@@ -21,16 +28,29 @@ import path from 'node:path';
 import os from 'node:os';
 
 const PB_URL = process.env.PB_URL || 'https://prestige2.sawangan.web.id';
-const ADMIN_EMAIL = process.env.PB_ADMIN_EMAIL;
-const ADMIN_PASSWORD = process.env.PB_ADMIN_PASSWORD;
+const ADMIN_EMAIL = process.env.PB_ADMIN_EMAIL || process.env.PB_EMAIL;
+const ADMIN_PASSWORD = process.env.PB_ADMIN_PASSWORD || process.env.PB_PASS;
+const USER_EMAIL = process.env.PB_USER_EMAIL;
+const USER_PASSWORD = process.env.PB_USER_PASSWORD;
 const IS_DEV = process.env.DEV === '1' || process.env.DEV === 'true';
 const QR_DIR = (process.env.QR_DIR || '').replace(/^~/, os.homedir());
+const BACKUP_DIR = (process.env.BACKUP_DIR || '').replace(/^~/, os.homedir());
+const ONLY_SET = process.env.ONLY
+	? new Set(
+			process.env.ONLY.split(',')
+				.map((s) => s.trim().toUpperCase())
+				.filter(Boolean)
+		)
+	: null;
 
 const QR_COLLECTION = IS_DEV ? 'dev_qr_codes' : 'qr_codes';
 const WARGA_COLLECTION = 'warga';
 
-if (!ADMIN_EMAIL || !ADMIN_PASSWORD || !QR_DIR) {
-	console.error('❌ Env wajib: PB_ADMIN_EMAIL, PB_ADMIN_PASSWORD, QR_DIR');
+const useUserAuth = Boolean(USER_EMAIL && USER_PASSWORD);
+if ((!useUserAuth && (!ADMIN_EMAIL || !ADMIN_PASSWORD)) || !QR_DIR) {
+	console.error(
+		'❌ Env wajib: (PB_USER_EMAIL + PB_USER_PASSWORD) atau (PB_ADMIN_EMAIL + PB_ADMIN_PASSWORD), dan QR_DIR'
+	);
 	process.exit(1);
 }
 
@@ -59,11 +79,30 @@ async function findQrForWarga(pb, wargaId) {
 	}
 }
 
+async function backupExistingImage(pb, rec, noRumah) {
+	if (!BACKUP_DIR || !rec?.image) return;
+	try {
+		await fs.mkdir(BACKUP_DIR, { recursive: true });
+		const url = pb.files.getURL(rec, rec.image);
+		const res = await fetch(url);
+		if (!res.ok) return;
+		const buf = Buffer.from(await res.arrayBuffer());
+		const outPath = path.join(BACKUP_DIR, `${noRumah}-old-${rec.image}`);
+		await fs.writeFile(outPath, buf);
+		log(`  ↺ Backup gambar lama ${noRumah} → ${outPath} (${buf.length} bytes)`);
+	} catch (e) {
+		console.warn(`  ! Gagal backup gambar lama ${noRumah}: ${e.message || e}`);
+	}
+}
+
 async function seed(pb) {
-	const files = (await fs.readdir(QR_DIR))
+	const allFiles = (await fs.readdir(QR_DIR))
 		.filter((f) => /\.png$/i.test(f))
 		.sort();
-	log(`Ditemukan ${files.length} file .png di ${QR_DIR}`);
+	const files = ONLY_SET
+		? allFiles.filter((f) => ONLY_SET.has(f.replace(/\.png$/i, '').toUpperCase()))
+		: allFiles;
+	log(`Ditemukan ${allFiles.length} file .png di ${QR_DIR} (diproses: ${files.length})`);
 
 	const stats = { updated: 0, created: 0, 'warga-missing': 0, error: 0 };
 	for (const fname of files) {
@@ -90,6 +129,7 @@ async function seed(pb) {
 			);
 
 			if (rec) {
+				await backupExistingImage(pb, rec, noRumah);
 				await pb.collection(QR_COLLECTION).update(rec.id, fd);
 				process.stdout.write(
 					`  ✓ ${noRumah} — image updated (${buf.length} bytes)\n`
@@ -116,8 +156,13 @@ async function seed(pb) {
 async function main() {
 	const pb = new PocketBase(PB_URL);
 	pb.autoCancellation(false);
-	await pb.collection('_superusers').authWithPassword(ADMIN_EMAIL, ADMIN_PASSWORD);
-	log(`Auth OK. Target koleksi: ${QR_COLLECTION}`);
+	if (useUserAuth) {
+		await pb.collection('users').authWithPassword(USER_EMAIL, USER_PASSWORD);
+		log(`Auth OK (users: ${USER_EMAIL}). Target koleksi: ${QR_COLLECTION}`);
+	} else {
+		await pb.collection('_superusers').authWithPassword(ADMIN_EMAIL, ADMIN_PASSWORD);
+		log(`Auth OK (_superusers). Target koleksi: ${QR_COLLECTION}`);
+	}
 
 	const stats = await seed(pb);
 	log(`✓ Selesai. ${JSON.stringify(stats)}`);

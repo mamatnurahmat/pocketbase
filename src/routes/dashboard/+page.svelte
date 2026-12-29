@@ -48,10 +48,11 @@
 	let qrError = $state('');
 	let qrModalOpen = $state(false);
 
-	const slides = [
-		{ type: 'qr' as const, label: 'QR Warga' },
-		{ type: 'kas' as const, label: 'Saldo Kas' },
-		{ type: 'tagihan' as const, label: 'Tagihan' }
+	const slides: { type: 'qr' | 'kas' | 'tagihan'; label: string }[] = [
+		{ type: 'qr', label: 'QR Warga' },
+		// Sementara dinonaktifkan (dalam perbaikan)
+		// { type: 'kas', label: 'Saldo Kas' },
+		{ type: 'tagihan', label: 'Tagihan' }
 	];
 
 	// ── Fetch ──
@@ -882,23 +883,22 @@
 	}
 
 	.qr-thumb {
-		width: 96px;
-		height: 96px;
+		width: 76px;
+		height: 106px;
 		flex: none;
 		background: #fff;
-		border-radius: 12px;
+		border-radius: 10px;
 		display: flex;
 		align-items: center;
 		justify-content: center;
 		overflow: hidden;
-		box-shadow: 0 4px 12px -4px rgba(15, 26, 20, 0.15);
+		box-shadow: 0 4px 12px -4px rgba(15, 26, 20, 0.18);
 	}
 
 	.qr-thumb img {
 		width: 100%;
 		height: 100%;
 		object-fit: contain;
-		image-rendering: pixelated;
 	}
 
 	.qr-skel {
@@ -1025,13 +1025,12 @@
 
 	.qr-fs-img {
 		flex: 0 1 auto;
-		/* sisakan ruang untuk header + safe-area; tombol sekarang overlay atas
-		   jadi tidak mengurangi tinggi. */
-		width: min(98vw, calc(100vh - 120px));
-		aspect-ratio: 1 / 1;
+		/* Dukung poster QRIS portrait HD (A4) maupun QR persegi tanpa distorsi */
+		max-width: 94vw;
+		max-height: calc(100vh - 130px);
 		background: #fff;
-		border-radius: 20px;
-		padding: 10px;
+		border-radius: 16px;
+		overflow: hidden;
 		display: flex;
 		align-items: center;
 		justify-content: center;
@@ -1039,13 +1038,17 @@
 	}
 
 	.qr-fs-img img {
-		width: 100%;
-		height: 100%;
+		display: block;
+		max-width: 94vw;
+		max-height: calc(100vh - 130px);
+		width: auto;
+		height: auto;
 		object-fit: contain;
-		image-rendering: pixelated;
 	}
 
 	.qr-fs-empty {
+		width: min(86vw, 320px);
+		aspect-ratio: 1 / 1;
 		color: var(--c-text-light);
 		font-size: 14px;
 	}

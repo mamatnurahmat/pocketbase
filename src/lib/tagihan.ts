@@ -1,4 +1,4 @@
-import { pb, API_URL } from './pb';
+import { pb, apiUrl } from './pb';
 import type { Iuran, Lampiran, Tagihan, Warga } from './types';
 
 /** Ambil daftar tagihan sesuai role (semua warga untuk mode pengurus). */
@@ -35,7 +35,7 @@ export async function approveTagihan(id: string): Promise<{
 	balance_before?: number;
 	balance_after?: number;
 }> {
-	const res = await fetch(`${API_URL}/v1/tagihan/approve`, {
+	const res = await fetch(apiUrl('/v1/tagihan/approve'), {
 		method: 'POST',
 		headers: {
 			'Content-Type': 'application/json',
@@ -65,7 +65,7 @@ export async function uploadLampiran(
 	fd.append('tagihan_id', tagihanId);
 	fd.append('file_bukti', file);
 
-	const res = await fetch(`${API_URL}/v1/tagihan/tambah-lampiran`, {
+	const res = await fetch(apiUrl('/v1/tagihan/tambah-lampiran'), {
 		method: 'POST',
 		headers: { Authorization: pb.authStore.token },
 		body: fd

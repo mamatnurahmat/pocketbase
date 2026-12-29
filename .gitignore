@@ -15,6 +15,7 @@ dist/
 
 # ── Data runtime PocketBase (kalau masih ada) ─────────────────
 pb_data/
+qris-backups/
 
 # ── Scratch dari agent (session/task log) ─────────────────────
 .pi/tasks/

@@ -1,4 +1,4 @@
-import { pb, API_URL } from './pb';
+import { pb, apiUrl } from './pb';
 import type { FileMutasi, MutasiRow } from './types';
 
 export async function listFileMutasi(): Promise<FileMutasi[]> {
@@ -33,7 +33,7 @@ export async function uploadFileMutasi(
 	fd.append('password', password);
 	fd.append('bulan', bulan);
 
-	const res = await fetch(`${API_URL}/v1/mutasi/upload`, {
+	const res = await fetch(apiUrl('/v1/mutasi/upload'), {
 		method: 'POST',
 		headers: { Authorization: `Bearer ${pb.authStore.token}` },
 		body: fd

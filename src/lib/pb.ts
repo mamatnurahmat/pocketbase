@@ -15,6 +15,13 @@ export const API_URL =
 	(import.meta.env.PUBLIC_API_URL as string | undefined) ||
 	'https://api.sawangan.web.id';
 
+/** Bangun URL Flask API; otomatis tambahkan `?dev=1` saat dev-mode aktif. */
+export function apiUrl(path: string): string {
+	const base = `${API_URL}${path}`;
+	if (!isDevMode()) return base;
+	return base.includes('?') ? `${base}&dev=1` : `${base}?dev=1`;
+}
+
 export const pb = new PocketBase(PB_URL);
 
 // Autocancel dimatikan agar beberapa request bisa berjalan paralel

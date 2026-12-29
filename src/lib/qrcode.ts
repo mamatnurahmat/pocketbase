@@ -12,14 +12,13 @@ function genToken(): string {
 	return Math.random().toString(36).slice(2) + Date.now().toString(36);
 }
 
-async function findByWarga(wargaId: string): Promise<QrCode | null> {
+async function listByWarga(wargaId: string): Promise<QrCode[]> {
 	try {
-		const list = await pb
+		return await pb
 			.collection(COLLECTION)
 			.getFullList<QrCode>({ filter: `warga="${wargaId}"` });
-		return list.find((r) => r.active) || list[0] || null;
 	} catch {
-		return null;
+		return [];
 	}
 }
 
@@ -35,28 +34,33 @@ async function pngBlob(code: string): Promise<Blob> {
 }
 
 /**
- * Ambil (atau buat) record QR untuk warga.
- * - Belum ada record → buat baru + upload PNG.
- * - Record ada tapi `image` kosong → generate & upload PNG (rare — seharusnya
- *   sudah di-backfill di server, tapi tetap didefinisikan sebagai safety net).
+ * Ambil QR aktif milik warga (hanya record dengan `active === true`).
+ * - Ada record aktif → kembalikan record tsb (backfill PNG bila `image` kosong).
+ * - Hanya ada record non-aktif (mis. versi lama Rp 270.000 yang diarsipkan) →
+ *   kembalikan `null` agar TIDAK ditampilkan di app dan tidak auto-create dummy.
+ * - Belum ada record sama sekali → buat baru + upload PNG.
  */
-export async function getOrCreateQrForWarga(wargaId: string): Promise<QrCode> {
-	const existing = await findByWarga(wargaId);
-	if (existing?.image) return existing;
+export async function getOrCreateQrForWarga(wargaId: string): Promise<QrCode | null> {
+	const list = await listByWarga(wargaId);
+	const active = list.find((r) => r.active === true) || null;
+	if (active?.image) return active;
 
-	if (existing && !existing.image) {
+	if (active && !active.image) {
 		try {
-			const blob = await pngBlob(existing.code);
+			const blob = await pngBlob(active.code);
 			const fd = new FormData();
 			fd.append('image', blob, `qr-${wargaId}.png`);
-			return await pb.collection(COLLECTION).update<QrCode>(existing.id, fd);
+			return await pb.collection(COLLECTION).update<QrCode>(active.id, fd);
 		} catch (e) {
 			console.warn('qr image update failed:', e);
-			return existing;
+			return active;
 		}
 	}
 
-	// Belum ada record — buat baru
+	// Sudah ada record tapi semuanya non-aktif (arsip) → jangan tampilkan
+	if (list.length > 0) return null;
+
+	// Belum ada record sama sekali — buat baru
 	const code = genToken();
 	try {
 		const blob = await pngBlob(code);
@@ -67,9 +71,8 @@ export async function getOrCreateQrForWarga(wargaId: string): Promise<QrCode> {
 		fd.append('image', blob, `qr-${wargaId}.png`);
 		return await pb.collection(COLLECTION).create<QrCode>(fd);
 	} catch (e) {
-		const again = await findByWarga(wargaId);
-		if (again) return again;
-		throw e;
+		const again = await listByWarga(wargaId);
+		return again.find((r) => r.active === true) || null;
 	}
 }
 
