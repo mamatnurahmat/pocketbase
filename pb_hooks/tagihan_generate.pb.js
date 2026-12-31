@@ -235,3 +235,82 @@ routerAdd('PATCH', '/api/p2s/tagihan/custom', function (e) {
     return e.json(500, { error: String(err) });
   }
 });
+
+// ── 4. POST /api/p2s/iuran/create (buat master iuran baru oleh pengurus) ──
+routerAdd('POST', '/api/p2s/iuran/create', function (e) {
+  try {
+    var lib = require(__hooks + '/tagihan_generate.helper.js');
+    var gate = lib.requirePengurus(e);
+    if (!gate.ok) {
+      return e.json(gate.status, { error: gate.error });
+    }
+
+    var body = gate.body || {};
+    var kode = String(body.kode || '').trim().toUpperCase();
+    if (!kode) {
+      return e.json(400, { error: 'Kode iuran wajib diisi (contoh: IPL-01-27).' });
+    }
+
+    var nominal = Number(body.nominal);
+    if (isNaN(nominal) || nominal < 0) {
+      return e.json(400, { error: 'Nominal tidak valid.' });
+    }
+
+    var jatuhTempo = String(body.jatuh_tempo || '').trim();
+    if (!jatuhTempo) {
+      return e.json(400, { error: 'Jatuh tempo wajib diisi.' });
+    }
+    if (/^\d{4}-\d{2}-\d{2}$/.test(jatuhTempo)) {
+      jatuhTempo = jatuhTempo + ' 00:00:00.000Z';
+    }
+
+    var keterangan = String(body.keterangan || '').trim();
+    if (!keterangan) {
+      var km = /^IPL-(\d{2})-(\d{2})$/i.exec(kode);
+      if (km) {
+        keterangan = 'Iuran Pengelolaan Lingkungan Bulan ' + Number(km[1]) + ' 20' + km[2];
+      } else {
+        keterangan = kode;
+      }
+    }
+
+    // Cek duplikat kode (case-insensitive)
+    var allIuran = $app.findAllRecords('iuran');
+    var existingIds = {};
+    for (var i = 0; i < allIuran.length; i++) {
+      existingIds[allIuran[i].id] = true;
+      if (String(allIuran[i].getString('kode') || '').trim().toUpperCase() === kode) {
+        return e.json(409, { error: 'Iuran dengan kode ' + kode + ' sudah ada.' });
+      }
+    }
+
+    var coll = $app.findCollectionByNameOrId('iuran');
+    var rec = new Record(coll);
+    var im = /^IPL-(\d{2})-(\d{2})$/i.exec(kode);
+    if (im) {
+      var detId = 'iuranipl' + im[2] + 'bln' + im[1];
+      if (!existingIds[detId]) {
+        rec.set('id', detId);
+      }
+    }
+    rec.set('kode', kode);
+    rec.set('nominal', nominal);
+    rec.set('jatuh_tempo', jatuhTempo);
+    rec.set('keterangan', keterangan);
+    $app.save(rec);
+
+    return e.json(200, {
+      ok: true,
+      iuran: {
+        id: rec.id,
+        kode: rec.getString('kode'),
+        nominal: rec.getInt('nominal'),
+        jatuh_tempo: rec.getString('jatuh_tempo'),
+        keterangan: rec.getString('keterangan')
+      }
+    });
+  } catch (err) {
+    console.error('tagihan_generate create iuran error:', String(err));
+    return e.json(500, { error: String(err) });
+  }
+});

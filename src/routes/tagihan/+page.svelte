@@ -20,6 +20,8 @@
 	import AppBar from '$lib/components/AppBar.svelte';
 	import States from '$lib/components/States.svelte';
 	import Modal from '$lib/components/Modal.svelte';
+	import GenerateTagihanModal from '$lib/components/GenerateTagihanModal.svelte';
+	import EditCustomTagihanModal from '$lib/components/EditCustomTagihanModal.svelte';
 
 	type StatusFilter = 'all' | 'Belum Dibayar' | 'Menunggu Konfirmasi' | 'Lunas';
 
@@ -38,6 +40,8 @@
 	let searchRumah = $state('');
 	let loading = $state(true);
 	let error = $state('');
+	let generateOpen = $state(false);
+	let editCustomTarget = $state<Tagihan | null>(null);
 
 	// Mode pengurus — pakai store bersama supaya sinkron dengan Profil & Dashboard.
 	// Ubah nilai via `modePengurus.set(next)` — auto-persist ke localStorage.
@@ -460,6 +464,9 @@
 	<div class="list-head">
 		<span class="section-title" style="margin: 0">Daftar tagihan</span>
 		<div class="head-actions">
+			{#if $isPengurus && $modePengurus}
+				<button class="btn-gen" onclick={() => (generateOpen = true)}>+ Generate IPL</button>
+			{/if}
 			{#if filtered.length > 0}
 				<button class="dark" onclick={exportPdf}>PDF</button>
 				<button class="soft" onclick={exportCsv}>CSV</button>
@@ -512,9 +519,17 @@
 						<span class="chip {statusChip(t.status_pembayaran)}">
 							{t.status_pembayaran}
 						</span>
-						{#if t.status_pembayaran !== 'Lunas'}
+						{#if $modePengurus || t.status_pembayaran !== 'Lunas'}
 							<div class="actions">
 								{#if $modePengurus}
+									<button
+										class="btn-edit"
+										onclick={() => (editCustomTarget = t)}
+									>
+										Edit
+									</button>
+								{/if}
+								{#if $modePengurus && t.status_pembayaran !== 'Lunas'}
 									<button
 										class="btn-approve"
 										onclick={() => (confirmApproveId = t.id)}
@@ -522,7 +537,7 @@
 										Setujui
 									</button>
 								{/if}
-								{#if lampirans.length === 0}
+								{#if t.status_pembayaran !== 'Lunas' && lampirans.length === 0}
 									<button
 										class="btn-attach"
 										onclick={() => {
@@ -680,7 +695,42 @@
 	</div>
 {/if}
 
+<!-- ── Modal Generate & Edit Custom Tagihan (Pengurus) ── -->
+<GenerateTagihanModal
+	bind:open={generateOpen}
+	onSuccess={() => {
+		void loadKodes();
+		void loadAll();
+	}}
+/>
+
+<EditCustomTagihanModal
+	bind:target={editCustomTarget}
+	onSuccess={() => void loadAll()}
+/>
+
 <style>
+	.btn-gen {
+		background: #15935a;
+		color: #fff;
+		border: none;
+		border-radius: 8px;
+		padding: 6px 11px;
+		font-size: 12px;
+		font-weight: 700;
+		cursor: pointer;
+	}
+	.btn-edit {
+		background: rgba(21, 147, 90, 0.1);
+		color: #15935a;
+		border: 1px solid rgba(21, 147, 90, 0.25);
+		border-radius: 8px;
+		padding: 5px 10px;
+		font-size: 11.5px;
+		font-weight: 700;
+		cursor: pointer;
+	}
+
 	.summary {
 		background: var(--c-primary-gradient);
 		color: #fff;

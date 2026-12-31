@@ -9,6 +9,7 @@ export interface Warga extends RecordModel {
 	status?: string;
 	pin?: string;
 	pengurus?: boolean;
+	kebersihan?: boolean;
 	user: string;
 	expand?: {
 		user?: { id: string; name?: string; email?: string };
@@ -31,6 +32,7 @@ export interface Iuran extends RecordModel {
 	kode: string;
 	nominal?: number;
 	keterangan?: string;
+	jatuh_tempo?: string;
 }
 
 export interface Lampiran extends RecordModel {
