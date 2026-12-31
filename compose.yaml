@@ -55,7 +55,8 @@ services:
 
   # ── 2. Flask API (approve tagihan, upload bukti, mutasi, support ?dev=1) ───
   pocketbase-api:
-    image: ${API_IMAGE:-pocketbase-api:latest}
+    image: ${API_IMAGE:-newrahmat/p2s-api:production}
+    platform: ${PLATFORM:-linux/amd64}
     build:
       context: ./api
       dockerfile: Dockerfile

@@ -4,25 +4,29 @@
 SHELL := /bin/sh
 COMPOSE := docker compose
 
-PB_IMAGE ?= newrahmat/p2s:production
-PLATFORM ?= linux/amd64
+PB_IMAGE  ?= newrahmat/p2s:production
+API_IMAGE ?= newrahmat/p2s-api:production
+PLATFORM  ?= linux/amd64
+SERVICES  ?= pocketbase pocketbase-api
 
-.PHONY: help up dev down restart ps logs build push release check
+.PHONY: help up dev down restart ps logs build push release release-app release-api check
 
 help:
 	@echo ""
 	@echo "p2s — Unified PocketBase + API + Frontend Stack"
 	@echo "=========================================================="
-	@echo "  make up        Jalankan prod stack (pocketbase + pocketbase-api)"
-	@echo "  make dev       Jalankan dev stack  (pocketbase + api + Vite HMR :5173)"
-	@echo "  make down      Stop semua container (prod + dev)"
-	@echo "  make restart   Restart semua container"
-	@echo "  make ps        Lihat status container"
-	@echo "  make logs      Ikuti log semua service (atau S=pocketbase)"
-	@echo "  make build     Build image pocketbase & pocketbase-api"
-	@echo "  make push      Push image $(PB_IMAGE) ke registry"
-	@echo "  make release   Build + push $(PB_IMAGE) ($(PLATFORM))"
-	@echo "  make check     Validasi svelte-check + docker compose config"
+	@echo "  make up           Jalankan prod stack (pocketbase + pocketbase-api)"
+	@echo "  make dev          Jalankan dev stack  (pocketbase + api + Vite HMR :5173)"
+	@echo "  make down         Stop semua container (prod + dev)"
+	@echo "  make restart      Restart semua container (atau S=<service>)"
+	@echo "  make ps           Lihat status container"
+	@echo "  make logs         Ikuti log semua service (atau S=pocketbase)"
+	@echo "  make build        Build $(PB_IMAGE) & $(API_IMAGE) ($(PLATFORM))"
+	@echo "  make push         Push $(PB_IMAGE) & $(API_IMAGE) ke Docker Hub"
+	@echo "  make release      Build + push $(PB_IMAGE) & $(API_IMAGE) ($(PLATFORM))"
+	@echo "  make release-app  Build + push $(PB_IMAGE) saja"
+	@echo "  make release-api  Build + push $(API_IMAGE) saja"
+	@echo "  make check        Validasi svelte-check + docker compose config"
 	@echo ""
 
 up:
@@ -44,12 +48,19 @@ logs:
 	$(COMPOSE) --profile dev logs -f --tail=100 $(S)
 
 build:
-	PLATFORM=$(PLATFORM) $(COMPOSE) build
+	PB_IMAGE=$(PB_IMAGE) API_IMAGE=$(API_IMAGE) PLATFORM=$(PLATFORM) $(COMPOSE) build $(or $(S),$(SERVICES))
 
 push:
-	$(COMPOSE) push pocketbase
+	PB_IMAGE=$(PB_IMAGE) API_IMAGE=$(API_IMAGE) $(COMPOSE) push $(or $(S),$(SERVICES))
 
 release: build push
+	@echo "✓ Released $(PB_IMAGE) & $(API_IMAGE) ($(PLATFORM))"
+
+release-app:
+	$(MAKE) release S=pocketbase
+
+release-api:
+	$(MAKE) release S=pocketbase-api
 
 check:
 	pnpm check
