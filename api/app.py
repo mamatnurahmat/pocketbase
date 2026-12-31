@@ -2579,6 +2579,11 @@ class RekonList(Resource):
 
 
 
+@app.route("/health")
+def health():
+    return {"status": "ok", "service": "p2s-api", "build": "release-test-20261231"}, 200
+
+
 if __name__ == "__main__":
     log.info("Kas Warga API starting on port 8888, PB_URL=%s", PB_URL)
     app.run(host="0.0.0.0", port=8888, debug=True)
