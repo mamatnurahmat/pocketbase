@@ -1,48 +1,6 @@
 // Hook: SOS Collection — buat record + notif ke ntfy.sh/p2s-sos
-console.log('sos: loaded v3 (bypass auth)');
-
-const SOS_BASE_URL = 'https://prestige2.sawangan.web.id';
-
-// ── Helper: kirim ke ntfy.sh ──
-function _sosSend(payload) {
-  try {
-    const res = $http.send({
-      method: 'POST',
-      url: 'https://ntfy.sh',
-      body: JSON.stringify(payload),
-      headers: { 'Content-Type': 'application/json' },
-      timeout: 30
-    });
-    if (res.statusCode >= 200 && res.statusCode < 300) {
-      console.log('sos: notifikasi berhasil dikirim ke ntfy.sh');
-      return true;
-    } else {
-      console.error('sos: gagal kirim notifikasi, status:', res.statusCode);
-      return false;
-    }
-  } catch (err) {
-    console.error('sos: error HTTP:', err);
-    return false;
-  }
-}
-
-// ── Helper: ambil data warga dari DB ──
-function _sosGetWargaData(userId) {
-  let result = { wargaId: '', nama: '-', noRumah: '-', noWa: '' };
-  try {
-    const authRecord = $app.findFirstRecordByData('users', 'id', userId);
-    if (authRecord) result.nama = authRecord.getString('name') || '-';
-  } catch (err) {}
-  try {
-    const wargaRecord = $app.findFirstRecordByData('warga', 'user', userId);
-    if (wargaRecord) {
-      result.wargaId = wargaRecord.getId();
-      result.noRumah = wargaRecord.getString('no_rumah') || '-';
-      result.noWa = wargaRecord.getString('no_wa') || '';
-    }
-  } catch (err) {}
-  return result;
-}
+// Catatan: seluruh helper di-inline agar aman di Goja JS VM isolated scope (PocketBase v0.40+).
+console.log('sos: loaded v4 (inline helpers, bypass auth)');
 
 // ── 1. Endpoint: POST /api/sos — buat SOS (boleh tanpa auth) ──
 routerAdd('POST', '/api/sos', (c) => {
@@ -53,7 +11,6 @@ routerAdd('POST', '/api/sos', (c) => {
     let bodyNoRumah = '';
     let bodyNoWa = '';
 
-    // Baca body dari request
     try {
       var info = c.requestInfo();
       if (info && info.body) {
@@ -71,7 +28,18 @@ routerAdd('POST', '/api/sos', (c) => {
 
     if (authRecord) {
       userId = authRecord.getId();
-      wargaData = _sosGetWargaData(userId);
+      try {
+        const userRec = $app.findFirstRecordByData('users', 'id', userId);
+        if (userRec) wargaData.nama = userRec.getString('name') || '-';
+      } catch (err) {}
+      try {
+        const wargaRec = $app.findFirstRecordByData('warga', 'user', userId);
+        if (wargaRec) {
+          wargaData.wargaId = wargaRec.getId();
+          wargaData.noRumah = wargaRec.getString('no_rumah') || '-';
+          wargaData.noWa = wargaRec.getString('no_wa') || '';
+        }
+      } catch (err) {}
     } else {
       wargaData.nama = bodyNama || 'Warga (anonim)';
       wargaData.noRumah = bodyNoRumah || '-';
@@ -108,10 +76,9 @@ onRecordAfterCreateSuccess(function(e) {
   try {
     const record = e.record;
     if (!record) return;
-    const collName = record.collection ? record.collection().name : record.collectionName;
-    if (collName !== 'sos') return;
     if (record.getString('status') !== 'Menunggu') return;
 
+    const baseUrl = 'https://prestige2.sawangan.web.id';
     const nama = record.getString('nama') || '-';
     const noRumah = record.getString('no_rumah') || '-';
     const noWa = record.getString('no_wa') || '';
@@ -128,31 +95,37 @@ onRecordAfterCreateSuccess(function(e) {
     message += '🕐 *Waktu:* ' + waktu + '\n\n';
     message += '⚡ *Segera proses di panel admin!*';
 
-    const adminUrl = SOS_BASE_URL + '/_/#/collections/sos/records/' + sosId;
-
     const payload = {
       topic: 'p2s-sos',
       title: '🚨 SOS: ' + nama + ' (No. ' + noRumah + ')',
       message: message,
       tags: ['sos', 'rotating_light', 'warning'],
       priority: 5,
-      click: adminUrl
+      click: baseUrl + '/_/#/collections/sos/records/' + sosId
     };
 
-    _sosSend(payload);
+    const res = $http.send({
+      method: 'POST',
+      url: 'https://ntfy.sh',
+      body: JSON.stringify(payload),
+      headers: { 'Content-Type': 'application/json' },
+      timeout: 30
+    });
+    if (res.statusCode < 200 || res.statusCode >= 300) {
+      console.error('sos: gagal kirim notifikasi, status:', res.statusCode);
+    }
   } catch (err) {
     console.error('sos: error onRecordAfterCreateSuccess:', err);
   }
-});
+}, 'sos');
 
 // ── 3. Notifikasi saat SOS DIUPDATE (approval/rejection) ──
 onRecordAfterUpdateSuccess(function(e) {
   try {
     const record = e.record;
     if (!record) return;
-    const collName = record.collection ? record.collection().name : record.collectionName;
-    if (collName !== 'sos') return;
 
+    const baseUrl = 'https://prestige2.sawangan.web.id';
     const status = record.getString('status');
     const oldStatus = record.getOriginal('status');
     if (status === oldStatus) return;
@@ -160,7 +133,6 @@ onRecordAfterUpdateSuccess(function(e) {
     const nama = record.getString('nama') || '-';
     const noRumah = record.getString('no_rumah') || '-';
     const noWa = record.getString('no_wa') || '';
-    const keterangan = record.getString('keterangan') || '';
     const respons = record.getString('respons') || '';
     const sosId = record.getId();
     const waktu = new Date().toLocaleString('id-ID', { timeZone: 'Asia/Jakarta' });
@@ -206,10 +178,26 @@ onRecordAfterUpdateSuccess(function(e) {
       return;
     }
 
-    const adminUrl = SOS_BASE_URL + '/_/#/collections/sos/records/' + sosId;
-    const payload = { topic: topic, title: title, message: message, tags: tags, priority: priority, click: adminUrl };
-    _sosSend(payload);
+    const payload = {
+      topic: topic,
+      title: title,
+      message: message,
+      tags: tags,
+      priority: priority,
+      click: baseUrl + '/_/#/collections/sos/records/' + sosId
+    };
+
+    const res = $http.send({
+      method: 'POST',
+      url: 'https://ntfy.sh',
+      body: JSON.stringify(payload),
+      headers: { 'Content-Type': 'application/json' },
+      timeout: 30
+    });
+    if (res.statusCode < 200 || res.statusCode >= 300) {
+      console.error('sos: gagal kirim notifikasi, status:', res.statusCode);
+    }
   } catch (err) {
     console.error('sos: error onRecordAfterUpdateSuccess:', err);
   }
-});
+}, 'sos');

@@ -1,195 +1,180 @@
 // Hook: Kirim notifikasi ke ntfy.sh/p2s saat warga baru terdaftar atau data warga diupdate
-console.log('warga_notify: loaded');
-var _wargaBaseUrl = "https://prestige2.sawangan.web.id";
-
-// Helper: ambil data user
-function _wargaGetUser(userId) {
-  try {
-    var ur = $app.findFirstRecordByData("users", "id", userId);
-    if (!ur) return { name: "-", email: "" };
-    return {
-      name: ur.getString("name") || "-",
-      email: ur.getString("email") || ""
-    };
-  } catch (err) {
-    console.error("warga_notify: gagal ambil user:", err);
-    return { name: "-", email: "" };
-  }
-}
-
-// Helper: ambil data status
-function _wargaGetStatus(statusId) {
-  try {
-    var sr = $app.findFirstRecordByData("status", "id", statusId);
-    if (!sr) return "-";
-    return sr.getString("nama") || sr.getString("tipe") || "-";
-  } catch (err) {
-    console.error("warga_notify: gagal ambil status:", err);
-    return "-";
-  }
-}
-
-// Helper: kirim ke ntfy.sh
-function _wargaSend(payload) {
-  try {
-    var res = $http.send({
-      url: "https://ntfy.sh",
-      method: "POST",
-      body: JSON.stringify(payload),
-      headers: { "Content-Type": "application/json" },
-      timeout: 30
-    });
-    if (res.statusCode >= 200 && res.statusCode < 300) {
-      console.log("warga_notify: notifikasi berhasil dikirim ke ntfy.sh");
-    } else {
-      console.error("warga_notify: gagal kirim notifikasi, status:", res.statusCode);
-    }
-  } catch (err) {
-    console.error("warga_notify: error HTTP:", err);
-  }
-}
+// Catatan: seluruh helper di-inline agar aman di Goja JS VM isolated scope (PocketBase v0.40+).
+console.log('warga_notify: loaded v2 (inline helpers)');
 
 // ── 1. Notifikasi saat warga BARU dibuat ──
 onRecordAfterCreateSuccess(function(e) {
-  console.log('warga_notify: onRecordAfterCreateSuccess called');
-  var record = e.record;
-  if (!record) return;
+  try {
+    var record = e.record;
+    if (!record) return;
 
-  var collName = record.collection ? record.collection().name : record.collectionName;
-  if (collName !== "warga") return;
+    var baseUrl = 'https://prestige2.sawangan.web.id';
+    var wargaId = record.getString('id') || record.get('id') || '';
+    var noRumah = record.getString('no_rumah') || '-';
+    var noWa = record.getString('no_wa') || '';
+    var userId = record.getString('user');
+    var statusId = record.getString('status');
+    var pengurus = record.getBool('pengurus');
+    var agama = record.getString('agama') || '';
 
-  var wargaId = record.getString("id") || record.get("id") || "";
-  var noRumah = record.getString("no_rumah") || "-";
-  var noWa = record.getString("no_wa") || "";
-  var userId = record.getString("user");
-  var statusId = record.getString("status");
-  var pengurus = record.getBool("pengurus");
-  var agama = record.getString("agama") || "";
+    var userInfo = { name: '-', email: '' };
+    if (userId) {
+      try {
+        var ur = $app.findFirstRecordByData('users', 'id', userId);
+        if (ur) {
+          userInfo.name = ur.getString('name') || '-';
+          userInfo.email = ur.getString('email') || '';
+        }
+      } catch (err) {
+        console.error('warga_notify: gagal ambil user:', err);
+      }
+    }
 
-  var userInfo = userId ? _wargaGetUser(userId) : { name: "-", email: "" };
-  var statusName = statusId ? _wargaGetStatus(statusId) : "-";
-  var waktu = new Date().toLocaleString("id-ID", { timeZone: "Asia/Jakarta" });
+    var statusName = '-';
+    if (statusId) {
+      try {
+        var sr = $app.findFirstRecordByData('status', 'id', statusId);
+        if (sr) statusName = sr.getString('nama') || sr.getString('tipe') || '-';
+      } catch (err) {
+        console.error('warga_notify: gagal ambil status:', err);
+      }
+    }
 
-  var message = "🏠 *Warga Baru Terdaftar*\n\n";
-  message += "🏠 *No. Rumah:* " + noRumah + "\n";
-  message += "👤 *Nama:* " + userInfo.name + "\n";
+    var waktu = new Date().toLocaleString('id-ID', { timeZone: 'Asia/Jakarta' });
 
-  if (noWa) {
-    message += "📱 *No. WA:* " + noWa + "\n";
+    var message = '🏠 *Warga Baru Terdaftar*\n\n';
+    message += '🏠 *No. Rumah:* ' + noRumah + '\n';
+    message += '👤 *Nama:* ' + userInfo.name + '\n';
+    if (noWa) message += '📱 *No. WA:* ' + noWa + '\n';
+    message += '📧 *Email:* ' + userInfo.email + '\n';
+    message += '🏷️ *Status:* ' + statusName + '\n';
+    if (agama) message += '🕌 *Agama:* ' + agama.charAt(0).toUpperCase() + agama.slice(1) + '\n';
+    if (pengurus) message += '⭐ *Peran:* Pengurus\n';
+    message += '🆔 *ID Warga:* ' + wargaId + '\n';
+    message += '🕐 *Terdaftar:* ' + waktu + '\n';
+
+    var payload = {
+      topic: 'p2s',
+      title: '🏠 Warga Baru: ' + userInfo.name + ' (No. ' + noRumah + ')',
+      message: message,
+      tags: ['house', 'pocketbase', 'wave'],
+      priority: 4,
+      click: baseUrl + '/_/#/collections/warga/records/' + wargaId
+    };
+
+    var res = $http.send({
+      url: 'https://ntfy.sh',
+      method: 'POST',
+      body: JSON.stringify(payload),
+      headers: { 'Content-Type': 'application/json' },
+      timeout: 30
+    });
+    if (res.statusCode < 200 || res.statusCode >= 300) {
+      console.error('warga_notify: gagal kirim notifikasi, status:', res.statusCode);
+    }
+  } catch (err) {
+    console.error('warga_notify: error onRecordAfterCreateSuccess:', err);
   }
-
-  message += "📧 *Email:* " + userInfo.email + "\n";
-  message += "🏷️ *Status:* " + statusName + "\n";
-
-  if (agama) {
-    message += "🕌 *Agama:* " + agama.charAt(0).toUpperCase() + agama.slice(1) + "\n";
-  }
-
-  if (pengurus) {
-    message += "⭐ *Peran:* Pengurus\n";
-  }
-
-  message += "🆔 *ID Warga:* " + wargaId + "\n";
-  message += "🕐 *Terdaftar:* " + waktu + "\n";
-
-  var adminUrl = _wargaBaseUrl + "/_/#/collections/warga/records/" + wargaId;
-
-  var payload = {
-    topic: "p2s",
-    title: "🏠 Warga Baru: " + userInfo.name + " (No. " + noRumah + ")",
-    message: message,
-    tags: ["house", "pocketbase", "wave"],
-    priority: 4,
-    click: adminUrl
-  };
-
-  _wargaSend(payload);
-});
+}, 'warga');
 
 // ── 2. Notifikasi saat data warga DIUPDATE ──
 onRecordAfterUpdateSuccess(function(e) {
-  var record = e.record;
-  if (!record) return;
-
-  var collName = record.collection ? record.collection().name : record.collectionName;
-  if (collName !== "warga") return;
-
-  var wargaId = record.getString("id") || record.get("id") || "";
-  var noRumah = record.getString("no_rumah") || "-";
-  var noWa = record.getString("no_wa") || "";
-  var userId = record.getString("user");
-  var statusId = record.getString("status");
-  var pengurus = record.getBool("pengurus");
-  var agama = record.getString("agama") || "";
-
-  // Ambil nilai lama via DB query (getOriginal tidak tersedia di runtime ini)
-  var oldNoRumah = "";
-  var oldNoWa = "";
-  var oldStatusId = "";
-  var oldPengurus = false;
-  var oldAgama = "";
   try {
-    var oldRec = $app.findRecordById("warga", wargaId);
-    if (oldRec) {
-      oldNoRumah = oldRec.getString("no_rumah") || "";
-      oldNoWa = oldRec.getString("no_wa") || "";
-      oldStatusId = oldRec.getString("status") || "";
-      oldPengurus = oldRec.getBool("pengurus") || false;
-      oldAgama = oldRec.getString("agama") || "";
+    var record = e.record;
+    if (!record) return;
+
+    var baseUrl = 'https://prestige2.sawangan.web.id';
+    var wargaId = record.getString('id') || record.get('id') || '';
+    var noRumah = record.getString('no_rumah') || '-';
+    var noWa = record.getString('no_wa') || '';
+    var userId = record.getString('user');
+    var statusId = record.getString('status');
+    var pengurus = record.getBool('pengurus');
+    var agama = record.getString('agama') || '';
+
+    var oldRec = null;
+    try {
+      oldRec = record.original ? record.original() : null;
+    } catch (err) {}
+
+    var oldNoRumah = oldRec ? (oldRec.getString('no_rumah') || '') : noRumah;
+    var oldNoWa = oldRec ? (oldRec.getString('no_wa') || '') : noWa;
+    var oldStatusId = oldRec ? (oldRec.getString('status') || '') : statusId;
+    var oldPengurus = oldRec ? (oldRec.getBool('pengurus') || false) : pengurus;
+    var oldAgama = oldRec ? (oldRec.getString('agama') || '') : agama;
+
+    var changes = [];
+    if (oldNoRumah !== noRumah) {
+      changes.push('No. Rumah: ' + (oldNoRumah || '-') + ' → ' + noRumah);
+    }
+    if (oldNoWa !== noWa) {
+      changes.push('No. WA: ' + (oldNoWa || '-') + ' → ' + (noWa || '-'));
+    }
+    if (oldStatusId !== statusId) {
+      var oldStatusName = '-';
+      var newStatusName = '-';
+      if (oldStatusId) {
+        try {
+          var osr = $app.findFirstRecordByData('status', 'id', oldStatusId);
+          if (osr) oldStatusName = osr.getString('nama') || osr.getString('tipe') || '-';
+        } catch (err) {}
+      }
+      if (statusId) {
+        try {
+          var nsr = $app.findFirstRecordByData('status', 'id', statusId);
+          if (nsr) newStatusName = nsr.getString('nama') || nsr.getString('tipe') || '-';
+        } catch (err) {}
+      }
+      changes.push('Status: ' + oldStatusName + ' → ' + newStatusName);
+    }
+    if (oldPengurus !== pengurus) {
+      changes.push('Peran: ' + (oldPengurus ? 'Pengurus' : 'Warga') + ' → ' + (pengurus ? 'Pengurus' : 'Warga'));
+    }
+    if (oldAgama !== agama) {
+      changes.push('Agama: ' + (oldAgama || '-') + ' → ' + (agama || '-'));
+    }
+
+    if (changes.length === 0) return;
+
+    var userInfo = { name: '-', email: '' };
+    if (userId) {
+      try {
+        var ur = $app.findFirstRecordByData('users', 'id', userId);
+        if (ur) userInfo.name = ur.getString('name') || '-';
+      } catch (err) {}
+    }
+
+    var waktu = new Date().toLocaleString('id-ID', { timeZone: 'Asia/Jakarta' });
+
+    var message = '✏️ *Data Warga Diupdate*\n\n';
+    message += '👤 *Warga:* ' + userInfo.name + ' (No. ' + noRumah + ')\n';
+    message += '📋 *Perubahan:*\n';
+    for (var i = 0; i < changes.length; i++) {
+      message += '  ' + (i + 1) + '. ' + changes[i] + '\n';
+    }
+    message += '\n🆔 *ID Warga:* ' + wargaId + '\n';
+    message += '🕐 *Diupdate:* ' + waktu + '\n';
+
+    var payload = {
+      topic: 'p2s',
+      title: '✏️ Data Warga Diupdate: ' + userInfo.name + ' (No. ' + noRumah + ')',
+      message: message,
+      tags: ['pencil', 'pocketbase'],
+      priority: 3,
+      click: baseUrl + '/_/#/collections/warga/records/' + wargaId
+    };
+
+    var res = $http.send({
+      url: 'https://ntfy.sh',
+      method: 'POST',
+      body: JSON.stringify(payload),
+      headers: { 'Content-Type': 'application/json' },
+      timeout: 30
+    });
+    if (res.statusCode < 200 || res.statusCode >= 300) {
+      console.error('warga_notify: gagal kirim notifikasi, status:', res.statusCode);
     }
   } catch (err) {
-    console.warn("warga_notify: gagal ambil original values:", err);
+    console.error('warga_notify: error onRecordAfterUpdateSuccess:', err);
   }
-
-  // Kumpulkan perubahan
-  var changes = [];
-  if (oldNoRumah !== noRumah) {
-    changes.push("No. Rumah: " + (oldNoRumah || "-") + " → " + noRumah);
-  }
-  if (oldNoWa !== noWa) {
-    changes.push("No. WA: " + (oldNoWa || "-") + " → " + (noWa || "-"));
-  }
-  if (oldStatusId !== statusId) {
-    var oldStatusName = oldStatusId ? _wargaGetStatus(oldStatusId) : "-";
-    var newStatusName = statusId ? _wargaGetStatus(statusId) : "-";
-    changes.push("Status: " + oldStatusName + " → " + newStatusName);
-  }
-  if (oldPengurus !== pengurus) {
-    changes.push("Peran: " + (oldPengurus ? "Pengurus" : "Warga") + " → " + (pengurus ? "Pengurus" : "Warga"));
-  }
-  if (oldAgama !== agama) {
-    changes.push("Agama: " + (oldAgama || "-") + " → " + (agama || "-"));
-  }
-
-  // Jika tidak ada perubahan signifikan, skip
-  if (changes.length === 0) {
-    return;
-  }
-
-  var userInfo = userId ? _wargaGetUser(userId) : { name: "-", email: "" };
-  var waktu = new Date().toLocaleString("id-ID", { timeZone: "Asia/Jakarta" });
-
-  var message = "✏️ *Data Warga Diupdate*\n\n";
-  message += "👤 *Warga:* " + userInfo.name + " (No. " + noRumah + ")\n";
-  message += "📋 *Perubahan:*\n";
-
-  for (var i = 0; i < changes.length; i++) {
-    message += "  " + (i + 1) + ". " + changes[i] + "\n";
-  }
-
-  message += "\n🆔 *ID Warga:* " + wargaId + "\n";
-  message += "🕐 *Diupdate:* " + waktu + "\n";
-
-  var adminUrl = _wargaBaseUrl + "/_/#/collections/warga/records/" + wargaId;
-
-  var payload = {
-    topic: "p2s",
-    title: "✏️ Data Warga Diupdate: " + userInfo.name + " (No. " + noRumah + ")",
-    message: message,
-    tags: ["pencil", "pocketbase"],
-    priority: 3,
-    click: adminUrl
-  };
-
-  _wargaSend(payload);
-});
+}, 'warga');

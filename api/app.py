@@ -505,15 +505,33 @@ class TagihanApprove(Resource):
             # 1. Get tagihan (expand iuran untuk cek jatuh_tempo)
             tagihan = pb_get(f"collections/tagihan/records/{tagihan_id}", token, expand="iuran")
 
-            # 2. Update tagihan → Lunas
-            pb_patch(f"collections/tagihan/records/{tagihan_id}", token, {
-                "status_pembayaran": "Lunas",
-            })
+            # Cegah double-approve (double topup ke wallet KAS)
+            if tagihan.get("status_pembayaran") == "Lunas":
+                return error_response("Tagihan sudah berstatus Lunas", 409)
 
             warga_id = tagihan.get("warga")
             nominal = tagihan.get("nominal", 0)
 
-            if not warga_id or nominal <= 0:
+            wallet = None
+            wallet_type = "KAS"
+            if warga_id and nominal > 0:
+                # 2. Pastikan wallet KAS tersedia SEBELUM mengubah status tagihan → Lunas
+                wallets = pb_get(
+                    "collections/wallets/records",
+                    token,
+                    filter='wallet_type="KAS"',
+                )
+                wallet_items = wallets.get("items", [])
+                if not wallet_items:
+                    return error_response(f"Wallet {wallet_type} tidak ditemukan", 400)
+                wallet = wallet_items[0]
+
+            # 3. Update tagihan → Lunas
+            pb_patch(f"collections/tagihan/records/{tagihan_id}", token, {
+                "status_pembayaran": "Lunas",
+            })
+
+            if not wallet:
                 return {
                     "success": True,
                     "reference_no": None,
@@ -523,42 +541,18 @@ class TagihanApprove(Resource):
                     "message": "Tagihan disetujui tanpa topup (nominal 0 atau warga tidak ditemukan)",
                 }, 200
 
-            # 3. Semua tagihan → KAS wallet (PERSONAL wallet untuk topup manual)
-            # 4. Get warga → user
-            warga = pb_get(f"collections/warga/records/{warga_id}", token)
-            user_id = warga.get("user")
-
-            # 5. Cari KAS wallet
-            wallet_filter = 'wallet_type="KAS"'
-            wallet_type = "KAS"
-
-            wallets = pb_get(
-                f"collections/wallets/records",
-                token,
-                filter=wallet_filter,
-            )
-            wallet_items = wallets.get("items", [])
-
-            if not wallet_items:
-                return error_response(
-                    f"Wallet {wallet_type} tidak ditemukan"
-                    + (f" untuk user {user_id}" if not transfer_ke_kas else ""),
-                    400,
-                )
-
-            wallet = wallet_items[0]
             # ponytail: PocketBase v0.39 rejects balance=0 → sentinel 0.01
             raw_before = wallet.get("balance", 0) or 0       # simpanan DB (0.01 sentinel)
             real_before = 0 if raw_before < 1 else raw_before # bersihkan sentinel
             real_after = real_before + nominal
 
-            # 6. Update wallet balance (simpan bersih, kecuali <1 → sentinel)
+            # 4. Update wallet balance (simpan bersih, kecuali <1 → sentinel)
             new_balance = 0.01 if real_after < 1 else real_after
             pb_patch(f"collections/wallets/records/{wallet['id']}", token, {
                 "balance": new_balance,
             })
 
-            # 7. Create TOPUP transaction
+            # 5. Create TOPUP transaction
             now_iso = datetime.now(timezone.utc).isoformat()
             ref_no = "TRX-" + now_iso[:10].replace("-", "") + "-" + uuid.uuid4().hex[:4].upper()
 
@@ -574,7 +568,7 @@ class TagihanApprove(Resource):
                 "created_by": _get_user_id(token) or "",
             })
 
-            # 8. Create ledger entry (PB reject 0 → simpan raw/sentinel)
+            # 6. Create ledger entry (PB reject 0 → simpan raw/sentinel)
             pb_post(f"collections/ledgers/records", token, {
                 "wallet": wallet["id"],
                 "transaction": trx["id"],
